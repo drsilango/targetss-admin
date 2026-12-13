@@ -21,7 +21,7 @@ const NAV = [
   ['library', 'Library', I('<path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM8 7h6"/>')],
   ['topics', 'Topics', I('<path d="M4 6h16M4 12h16M4 18h10"/>')],
   ['sep'],
-  ['students', 'Students', I('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M17 11a3 3 0 1 0 0-6M21.5 20a5 5 0 0 0-4-4.9"/>')],
+  ['students', 'Students and staff', I('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M17 11a3 3 0 1 0 0-6M21.5 20a5 5 0 0 0-4-4.9"/>')],
   ['payments', 'Payments', I('<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>')],
   ['plans', 'Plans and prices', I('<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>')],
   ['setup', 'Setup and app link', I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')],
@@ -73,24 +73,42 @@ function shell(active) {
   $('#signout').onclick = async (e) => { e.preventDefault(); await api.signOut(); };
 }
 
-function loginView() {
+function loginView(mode = 'in') {
+  const up = mode === 'up';
   root.innerHTML = `${demoBanner()}<div class="login-wrap"><div class="login">
     <div class="card">
       <div style="margin-bottom:18px">${logo('Admin console')}</div>
-      <h2>Sign in</h2>
-      <p class="muted small">For TargetSS staff. Students use the app.</p>
+      <div class="pill-tabs" style="margin-bottom:16px;width:100%;display:grid;grid-template-columns:1fr 1fr">
+        <button type="button" data-m="in" class="${up ? '' : 'on'}">Sign in</button><button type="button" data-m="up" class="${up ? 'on' : ''}">Create account</button></div>
+      <p class="muted small">${up ? 'For TargetSS faculty and staff. A new account gets admin access once an existing admin approves it.' : 'For TargetSS faculty and staff. Students use the app.'}</p>
       <form id="lf" class="stack">
+        ${up ? `<label class="f">Full name<input name="full_name" required autocomplete="name"></label>
+          <label class="f">Mobile number<input name="phone" type="tel" inputmode="tel" autocomplete="tel"></label>` : ''}
         <label class="f">Email<input name="email" type="email" required autocomplete="username"></label>
-        <label class="f">Password<input name="password" type="password" required autocomplete="current-password"></label>
-        <button class="btn primary block">Sign in</button>
-        ${IS_DEMO ? '<p class="tiny muted" style="margin:0">Demo admin: <b>admin@targetss.in</b> / <b>admin123</b></p>' : '<a href="#" id="forgot" class="small">Forgot password?</a>'}
+        <label class="f">Password<input name="password" type="password" required minlength="6" autocomplete="${up ? 'new-password' : 'current-password'}"></label>
+        <button class="btn primary block">${up ? 'Create account' : 'Sign in'}</button>
+        ${up ? '' : IS_DEMO ? '<p class="tiny muted" style="margin:0">Demo admin: <b>admin@targetss.in</b> / <b>admin123</b></p>' : '<a href="#" id="forgot" class="small">Forgot password?</a>'}
       </form>
     </div>
     <p class="small" style="text-align:center;color:#D1FAF4;margin-top:16px">Students: <a style="color:#fff;font-weight:700" href="${esc(APP_LINK)}">open the TargetSS app &rarr;</a></p>
   </div></div>`;
+  $$('[data-m]').forEach((b) => b.onclick = () => loginView(b.dataset.m));
   $('#lf').onsubmit = async (e) => {
-    e.preventDefault(); const f = new FormData(e.target);
-    try { await api.signIn({ email: f.get('email'), password: f.get('password') }); route(); } catch (x) { err(x); }
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+    const btn = e.target.querySelector('button.primary'); btn.disabled = true;
+    try {
+      if (up) {
+        await api.signUp(f);
+        if (api.mode === 'live' && !(await api.session())) {
+          root.innerHTML = `<div class="login-wrap"><div class="login"><div class="card">${logo('Admin console')}
+            <h2 style="margin-top:16px">Check your email</h2><p class="muted">We sent a confirmation link to <b>${esc(f.email)}</b>. Open it, then come back and sign in.</p>
+            <button class="btn primary" id="back">Back to sign in</button></div></div></div>`;
+          $('#back').onclick = () => loginView('in');
+          return;
+        }
+      } else await api.signIn(f);
+      route();
+    } catch (x) { err(x); btn.disabled = false; }
   };
   const fg = $('#forgot');
   if (fg) fg.onclick = async (e) => {
@@ -102,12 +120,13 @@ function loginView() {
 
 function notAdminView(session) {
   root.innerHTML = `<div class="login-wrap"><div class="login"><div class="card">
-    ${logo('Admin console')}<h2 style="margin-top:16px">No admin access</h2>
-    <p class="muted">${esc(session.user.email)} is signed in but is not an admin.</p>
-    <p class="small muted">To make an account admin, run in Supabase SQL editor:<br><code>update profiles set is_admin = true where email = '${esc(session.user.email)}';</code></p>
-    <div class="row"><button class="btn" id="so">Sign out</button><a class="btn primary" href="${esc(APP_LINK)}">Open student app</a></div>
+    ${logo('Admin console')}<h2 style="margin-top:16px">Waiting for admin access</h2>
+    <p class="muted">Your account <b>${esc(session.user.email)}</b> is created. An existing TargetSS admin needs to approve it: <b>Students and staff</b> page &rarr; find your name &rarr; <b>Make admin</b>.</p>
+    <p class="small muted">Once approved, sign in again here.</p>
+    <div class="row"><button class="btn" id="so">Sign out</button><button class="btn primary" id="re">I've been approved - check again</button></div>
   </div></div></div>`;
   $('#so').onclick = () => api.signOut();
+  $('#re').onclick = () => route();
 }
 
 const header = (title, sub = '', actions = '') =>
@@ -608,7 +627,7 @@ VIEWS.students = async (el) => {
   const draw = () => {
     const rows = users.filter((u) => (!q || (u.email + ' ' + (u.full_name || '') + ' ' + (u.phone || '')).toLowerCase().includes(q))
       && (!only || (only === 'paid' ? u.subscription : !u.subscription)));
-    el.innerHTML = header('Students', `${users.filter((u) => !u.is_admin).length} students | ${users.filter((u) => u.subscription).length} on a paid plan`) + `
+    el.innerHTML = header('Students and staff', `${users.filter((u) => !u.is_admin).length} students | ${users.filter((u) => u.is_admin).length} admins | ${users.filter((u) => u.subscription).length} on a paid plan`) + `
     <div class="toolbar"><input id="s" placeholder="Search name, email, phone" value="${esc(q)}" style="min-width:260px">
       <select id="o"><option value="">Everyone</option><option value="paid" ${only === 'paid' ? 'selected' : ''}>Paid</option><option value="free" ${only === 'free' ? 'selected' : ''}>Free</option></select></div>
     <div class="tbl"><table class="t"><thead><tr><th>Student</th><th>Phone</th><th>Joined</th><th>Plan</th><th>Questions done</th><th>Paid</th><th></th></tr></thead><tbody>
@@ -619,7 +638,8 @@ VIEWS.students = async (el) => {
         <td class="small">${esc(u.phone || '')}</td><td class="small">${fmtDate(u.created_at)}</td>
         <td>${u.subscription ? `<span class="chip pro">${esc(plans.find((p) => p.id === u.subscription.plan_id)?.name || 'Paid')}</span><div class="tiny muted">till ${fmtDate(u.subscription.ends_at)}</div>` : '<span class="chip">FREE</span>'}</td>
         <td class="small">${done}${done ? ` <span class="faint">(${pct(corr, done)}%)</span>` : ''}</td><td class="small">${inr(u.paid_total)}</td>
-        <td>${u.subscription ? `<button class="btn sm danger" data-rv="${u.id}">End plan</button>` : `<button class="btn sm" data-g="${u.id}">Give plan</button>`}</td></tr>`;
+        <td class="row" style="gap:6px">${u.subscription ? `<button class="btn sm danger" data-rv="${u.id}">End plan</button>` : `<button class="btn sm" data-g="${u.id}">Give plan</button>`}
+          ${u.id === S.session.user.id ? '' : `<button class="btn sm ghost" data-adm="${u.id}" data-on="${u.is_admin ? 0 : 1}">${u.is_admin ? 'Remove admin' : 'Make admin'}</button>`}</td></tr>`;
     }).join('') || '<tr><td colspan="7" class="empty">No students found.</td></tr>'}
     </tbody></table></div>`;
     $('#s').oninput = (e) => { q = e.target.value.toLowerCase(); clearTimeout(draw.t); draw.t = setTimeout(() => { draw(); const i = $('#s'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
@@ -633,6 +653,11 @@ VIEWS.students = async (el) => {
       const f = $('#gf', m.el);
       f.plan.onchange = () => { f.days.value = f.plan.selectedOptions[0].dataset.d; };
       f.onsubmit = async (e) => { e.preventDefault(); try { await api.admin.grant(u.id, f.plan.value, +f.days.value); toast('Plan given'); m.close(); route(); } catch (x) { err(x); } };
+    });
+    $$('[data-adm]', el).forEach((b) => b.onclick = async () => {
+      const u = users.find((x) => x.id === b.dataset.adm); const on = b.dataset.on === '1';
+      if (!await confirmBox(on ? `Give ${u.full_name || u.email} full admin access (questions, students, payments)?` : `Remove admin access from ${u.full_name || u.email}?`, { ok: on ? 'Make admin' : 'Remove admin', danger: !on })) return;
+      try { await api.admin.setAdmin(u.id, on); toast(on ? 'Admin access given' : 'Admin access removed'); route(); } catch (x) { err(x); }
     });
     $$('[data-rv]', el).forEach((b) => b.onclick = async () => {
       if (!await confirmBox('End this student\'s plan now? They lose access to pro content immediately.', { ok: 'End plan', danger: true })) return;
