@@ -656,7 +656,8 @@ VIEWS.students = async (el) => {
   const draw = () => {
     const rows = users.filter((u) => (!q || (u.email + ' ' + (u.full_name || '') + ' ' + (u.phone || '')).toLowerCase().includes(q))
       && (!only || (only === 'paid' ? u.subscription : !u.subscription)));
-    el.innerHTML = header('Students and staff', `${users.filter((u) => !u.is_admin).length} students | ${users.filter((u) => u.is_admin).length} admins | ${users.filter((u) => u.subscription).length} on a paid plan`) + `
+    el.innerHTML = header('Students and staff', `${users.filter((u) => !u.is_admin).length} students | ${users.filter((u) => u.is_admin).length} admins | ${users.filter((u) => u.subscription).length} on a paid plan`,
+      '<button class="btn" id="xs">Download list (.xlsx)</button>') + `
     <div class="toolbar"><input id="s" placeholder="Search name, email, phone" value="${esc(q)}" style="min-width:260px">
       <select id="o"><option value="">Everyone</option><option value="paid" ${only === 'paid' ? 'selected' : ''}>Paid</option><option value="free" ${only === 'free' ? 'selected' : ''}>Free</option></select></div>
     <div class="tbl"><table class="t"><thead><tr><th>Student</th><th>Phone</th><th>Joined</th><th>Plan</th><th>Questions done</th><th>Paid</th><th></th></tr></thead><tbody>
@@ -673,6 +674,21 @@ VIEWS.students = async (el) => {
     </tbody></table></div>`;
     $('#s').oninput = (e) => { q = e.target.value.toLowerCase(); clearTimeout(draw.t); draw.t = setTimeout(() => { draw(); const i = $('#s'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
     $('#o').onchange = (e) => { only = e.target.value; draw(); };
+    $('#xs').onclick = async () => {
+      try {
+        await loadScript(XLSX_SRC);
+        const rowsOut = users.map((u) => {
+          const mine = attempts.filter((a) => a.user_id === u.id);
+          return { Name: u.full_name || '', Email: u.email || '', Mobile: u.phone || '', College: u.college || '',
+            'Target year': u.target_year || '', Joined: fmtDate(u.created_at), Role: u.is_admin ? 'Admin' : 'Student',
+            Plan: u.subscription ? (plans.find((p) => p.id === u.subscription.plan_id)?.name || 'Paid') : 'Free',
+            'Plan valid till': u.subscription ? fmtDate(u.subscription.ends_at) : '', 'Paid (INR)': u.paid_total || 0,
+            'Questions answered': mine.reduce((a, x) => a + (x.total || 0), 0) };
+        });
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rowsOut), 'Students');
+        XLSX.writeFile(wb, `TargetSS_students_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      } catch (x) { err(x); }
+    };
     $$('[data-g]', el).forEach((b) => b.onclick = () => {
       const u = users.find((x) => x.id === b.dataset.g);
       const m = modal(`<h2>Give a plan</h2><p class="muted small">${esc(u.full_name || '')} ${esc(u.email)} - no payment is taken (e.g. scholarship, offline payment).</p>
