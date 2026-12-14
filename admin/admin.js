@@ -85,7 +85,10 @@ function loginView(mode = 'in') {
         ${up ? `<label class="f">Full name<input name="full_name" required autocomplete="name"></label>
           <label class="f">Mobile number<input name="phone" type="tel" inputmode="tel" autocomplete="tel"></label>` : ''}
         <label class="f">Email<input name="email" type="email" required autocomplete="username"></label>
-        <label class="f">Password<input name="password" type="password" required minlength="6" autocomplete="${up ? 'new-password' : 'current-password'}"></label>
+        <label class="f">Password${up ? ' <span class="faint" style="font-weight:500">(at least 6 characters)</span>' : ''}<input name="password" type="password" required minlength="6" autocomplete="${up ? 'new-password' : 'current-password'}"></label>
+        ${up ? `<label class="f">Confirm password<input name="password2" type="password" required minlength="6" autocomplete="new-password"></label>
+          <div id="pwmsg" class="tiny" style="margin-top:-6px;min-height:1em"></div>` : ''}
+        <label class="check small"><input type="checkbox" id="showpw"> Show password</label>
         <button class="btn primary block">${up ? 'Create account' : 'Sign in'}</button>
         ${up ? '' : IS_DEMO ? '<p class="tiny muted" style="margin:0">Demo admin: <b>admin@targetss.in</b> / <b>admin123</b></p>' : '<a href="#" id="forgot" class="small">Forgot password?</a>'}
       </form>
@@ -93,8 +96,14 @@ function loginView(mode = 'in') {
     <p class="small" style="text-align:center;color:#D1FAF4;margin-top:16px">Students: <a style="color:#fff;font-weight:700" href="${esc(APP_LINK)}">open the TargetSS app &rarr;</a></p>
   </div></div>`;
   $$('[data-m]').forEach((b) => b.onclick = () => loginView(b.dataset.m));
+  wirePasswordChecks($('#lf'), up);
   $('#lf').onsubmit = async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+    if (up) {
+      const problem = passwordProblem(f.password, f.password2);
+      if (problem) { toast(problem, 'err'); return; }
+      delete f.password2;
+    }
     const btn = e.target.querySelector('button.primary'); btn.disabled = true;
     try {
       if (up) {
@@ -116,6 +125,26 @@ function loginView(mode = 'in') {
     if (!email) return toast('Type your email first', 'err');
     try { await api.resetPassword(email); toast('Reset link sent to ' + email); } catch (x) { err(x); }
   };
+}
+
+// Password checks for Create account: both entries must match and be at least 6 characters
+function passwordProblem(a, b) {
+  if (!a || a.length < 6) return 'Password must be at least 6 characters.';
+  if (a !== b) return 'The two passwords do not match.';
+  return '';
+}
+function wirePasswordChecks(form, up) {
+  const pw = form.querySelector('[name=password]'), pw2 = form.querySelector('[name=password2]'), msg = form.querySelector('#pwmsg');
+  const show = form.querySelector('#showpw');
+  if (show) show.onchange = () => [pw, pw2].forEach((i) => i && (i.type = show.checked ? 'text' : 'password'));
+  if (!up || !pw2) return;
+  const check = () => {
+    if (!pw2.value) { msg.textContent = ''; return; }
+    const ok = pw.value === pw2.value && pw.value.length >= 6;
+    msg.textContent = pw.value.length < 6 ? 'Password must be at least 6 characters.' : ok ? 'Passwords match.' : 'Passwords do not match.';
+    msg.className = 'tiny ' + (ok ? 'good' : 'bad');
+  };
+  pw.addEventListener('input', check); pw2.addEventListener('input', check);
 }
 
 function notAdminView(session) {
